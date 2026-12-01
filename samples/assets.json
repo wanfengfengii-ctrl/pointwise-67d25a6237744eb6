@@ -1,0 +1,7 @@
+{
+  "sample-a": {"kind": "sound", "payload": "QUFBQQ=="},
+  "sample-b": {"kind": "sound", "payload": "QkJCQg=="},
+  "sample-c": {"kind": "sound", "payload": "Q0NDQw=="},
+  "sample-s": {"kind": "sound", "payload": "U1NTUw=="},
+  "sample-pause": {"kind": "pause"}
+}

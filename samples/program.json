@@ -1,0 +1,24 @@
+{
+  "program": {"program_id": "yuwan-wharf", "title": "榆湾旧码头", "script_ids": ["script-sample-s", "script-sample-t"]},
+  "scripts": [
+    {
+      "script_id": "script-sample-s",
+      "draft_id": "draft-sample-s",
+      "title": "原访谈稿 S",
+      "sections": [
+        {"section_id": "S引导", "label": "请看左侧", "asset_ids": ["sample-a", "sample-b"]},
+        {"section_id": "S正文", "label": "旧码头的访谈", "asset_ids": ["sample-s"]}
+      ]
+    },
+    {
+      "script_id": "script-sample-t",
+      "draft_id": "draft-sample-t",
+      "title": "精简稿 T",
+      "sections": [
+        {"section_id": "T引导", "label": "请看左侧", "asset_ids": ["sample-a"]},
+        {"section_id": "T正文", "label": "这里是旧码头", "asset_ids": ["sample-b", "sample-c"]},
+        {"section_id": "T结语", "label": "留一拍给观众", "asset_ids": ["sample-pause"]}
+      ]
+    }
+  ]
+}
