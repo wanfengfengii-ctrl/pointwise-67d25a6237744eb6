@@ -3,7 +3,7 @@ from uuid import uuid4
 
 from exhibit_core import Problem, json_text, transaction
 from program.packages import build_package, decode_package, encode_package
-from program.readiness import resolve_opening
+from program.readiness import read_break_sections, resolve_opening
 
 
 class DispatchStore:
@@ -19,10 +19,11 @@ class DispatchStore:
                 session_id TEXT PRIMARY KEY, package TEXT NOT NULL
             )''')
 
-    def open_session(self, program_id, requested=None):
+    def open_session(self, program_id, requested=None, break_sections=None):
         material = resolve_opening(self.programs, self.editorial, self.assets, program_id, requested)
+        permission = read_break_sections(material, break_sections) if break_sections is not None else None
         session_id = f'session-{uuid4().hex}'
-        package = build_package(session_id, material)
+        package = build_package(session_id, material, permission)
         with transaction(self.path, write=True) as db:
             db.execute('INSERT INTO dispatches VALUES (?, ?)', (session_id, json_text(encode_package(package))))
         return package

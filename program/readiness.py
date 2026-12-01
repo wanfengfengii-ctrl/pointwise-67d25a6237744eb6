@@ -33,3 +33,43 @@ def resolve_opening(programs, editorial, assets, program_id, requested=None):
             raise Problem(422, 'opening_material_unavailable', f'Material differs from frozen script {script_id}.')
         scripts.append(script)
     return OpeningMaterial(program, tuple(scripts))
+
+
+def _usable_section_tails(script):
+    """Section IDs that end before this script's final beat, so a stop is still possible."""
+    last = {}
+    for index, beat in enumerate(script.catalog, 1):
+        last[beat.reference.section_id] = index
+    total = len(script.catalog)
+    return {section_id for section_id, position in last.items() if position < total}
+
+
+def read_break_sections(material, raw):
+    """Validate the optional opening permission and return it as a per-script mapping."""
+    if not isinstance(raw, dict):
+        raise Problem(400, 'invalid_request', 'break_sections must be a JSON object.')
+    script_ids = {script.script_id for script in material.scripts}
+    if len(material.scripts) == 1 and raw:
+        raise Problem(409, 'break_permission_ineligible',
+                      'break_sections cannot be used for a single-script opening.')
+    permission = {}
+    for script_id, value in raw.items():
+        if not isinstance(script_id, str):
+            raise Problem(400, 'invalid_request', 'break_sections keys must be script IDs.')
+        if not isinstance(value, list):
+            raise Problem(400, 'invalid_request', 'Each break_sections value must be a JSON array.')
+        for section_id in value:
+            if not isinstance(section_id, str) or not section_id.strip() or '\x00' in section_id:
+                raise Problem(400, 'invalid_request', 'Break sections must be nonempty text.')
+        if script_id not in script_ids:
+            raise Problem(409, 'break_permission_ineligible',
+                          f'break_sections names {script_id}, which is not opening in this session.')
+        script = next(item for item in material.scripts if item.script_id == script_id)
+        available = _usable_section_tails(script)
+        for section_id in value:
+            if section_id not in available:
+                raise Problem(409, 'break_permission_ineligible',
+                              f'Section {section_id} in {script_id} is not an eligible section tail.')
+        if value:
+            permission[script_id] = tuple(sorted(set(value)))
+    return permission

@@ -56,9 +56,13 @@ class LocalSessions:
                 raise Problem(409, 'package_conflict', 'This session ID is already bound to another package.')
             return self._load(db, session_id)
 
-    def apply(self, session_id, operation):
+    def apply(self, session_id, operation, *, before=None, after=None):
         with transaction(self.path, write=True) as db:
             state = self._load(db, session_id)
+            if before is not None:
+                preempt = before(db, state)
+                if preempt is not None:
+                    return preempt
             change = operation(state)
             if change.append is not None:
                 db.execute('INSERT INTO actual_beats VALUES (?, ?, ?)',
@@ -66,6 +70,8 @@ class LocalSessions:
             if change.select is not None:
                 db.execute('UPDATE sessions SET selected_script = ? WHERE session_id = ?',
                            (change.select, session_id))
+            if after is not None:
+                after(db, state, change)
             return change.result
 
     def read(self, session_id):

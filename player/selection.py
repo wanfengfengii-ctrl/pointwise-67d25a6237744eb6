@@ -13,7 +13,12 @@ class SelectionResult:
         return self.snapshot.to_wire()
 
 
-def choose_script(sessions, session_id, script_id):
+def choose_script(sessions, breaks, session_id, script_id):
+    def before(db, state):
+        if breaks.blocking(db, session_id):
+            raise Problem(409, 'break_paused', 'Resume the paused break order before choosing a script.')
+        return None
+
     def choose(state):
         if len(state.package.tracks) == 1:
             raise Problem(409, 'single_script', 'A single-script session starts with its script fixed.')
@@ -23,4 +28,7 @@ def choose_script(sessions, session_id, script_id):
         selected = replace(state, selected_script=script_id)
         return SessionChange(SelectionResult(project_heard(selected)), select=script_id)
 
-    return sessions.apply(session_id, choose)
+    def after(db, state, change):
+        breaks.confirm_on_selection(db, session_id, script_id)
+
+    return sessions.apply(session_id, choose, before=before, after=after)

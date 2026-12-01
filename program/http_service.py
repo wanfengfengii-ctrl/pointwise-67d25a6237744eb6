@@ -12,6 +12,7 @@ from editorial.store import EditorialStore
 from exhibit_core import Problem, array, fields, json_text, text
 from media.assets import AssetStore
 from player.advance import advance_session
+from player.breaks import BreakStore, parse_application
 from player.heard import read_heard
 from player.intake import receive_session
 from player.selection import choose_script
@@ -36,7 +37,9 @@ def initialize_site(path):
     records = RecordStore(path)
     sessions.initialize()
     records.initialize()
-    return sessions, records
+    breaks = BreakStore(path, sessions)
+    breaks.initialize()
+    return sessions, records, breaks
 
 
 def _identifier(document, key):
@@ -62,7 +65,7 @@ def _build_handler(routes):
                 route = routes.get((method, resource, len(parts)))
                 if route is None:
                     raise Problem(404, 'endpoint_not_found', 'Unknown service endpoint.')
-                status, action = route
+                action = route[1]
                 arguments = [text(unquote(part), 'path identifier') for part in parts]
                 if method in ('POST', 'PUT'):
                     arguments.append(self._read_object())
@@ -70,7 +73,9 @@ def _build_handler(routes):
             except Problem as exc:
                 self._write_json(exc.status, exc.document())
             else:
-                self._write_json(status, result)
+                status = result[0] if isinstance(result, tuple) else route[0]
+                body = result[1] if isinstance(result, tuple) else result
+                self._write_json(status, body)
 
         def _read_object(self):
             try:
@@ -109,10 +114,11 @@ def build_authoring_handler(path):
         return start_revision(editorial, _identifier(document, 'script_id')).to_wire()
 
     def open_session(document):
-        fields(document, {'program_id'}, {'script_ids'})
+        fields(document, {'program_id'}, {'script_ids', 'break_sections'})
         program_id = text(document['program_id'], 'program_id')
         requested = array(document['script_ids'], 'script_ids') if 'script_ids' in document else None
-        package = dispatch.open_session(program_id, requested)
+        permission = document['break_sections'] if 'break_sections' in document else None
+        package = dispatch.open_session(program_id, requested, permission)
         return {'session_id': package.session_id, 'program_id': package.program_id,
                 'script_ids': list(package.script_ids)}
 
@@ -135,18 +141,31 @@ def build_authoring_handler(path):
 
 
 def build_site_handler(path):
-    sessions, records = initialize_site(path)
+    sessions, records, breaks = initialize_site(path)
 
     def choose(document):
         fields(document, {'session_id', 'script_id'})
-        return choose_script(sessions, text(document['session_id'], 'session_id'),
+        return choose_script(sessions, breaks, text(document['session_id'], 'session_id'),
                              text(document['script_id'], 'script_id')).to_wire()
+
+    def apply_break(document):
+        session_id, break_id, first, last = parse_application(document)
+        return breaks.apply(session_id, break_id, first, last)
+
+    def resume_break(break_id, verb, document):
+        if verb != 'resume':
+            raise Problem(404, 'endpoint_not_found', 'Unknown service endpoint.')
+        fields(document, {'session_id'})
+        return breaks.resume(break_id, text(document['session_id'], 'session_id'))
 
     return _build_handler({
         ('POST', 'intake', 0): (200, lambda body: receive_session(sessions, body).to_wire()),
-        ('POST', 'advance', 0): (200, lambda body: advance_session(sessions, _identifier(body, 'session_id')).to_wire()),
+        ('POST', 'advance', 0): (200, lambda body: advance_session(sessions, breaks, _identifier(body, 'session_id')).to_wire()),
         ('POST', 'choose', 0): (200, choose),
         ('GET', 'heard', 1): (200, lambda ident: read_heard(sessions, ident).to_wire()),
+        ('POST', 'breaks', 0): (201, apply_break),
+        ('GET', 'breaks', 1): (200, lambda ident: breaks.read(ident)),
+        ('POST', 'breaks', 2): (200, lambda ident, verb, body: resume_break(ident, verb, body)),
         ('POST', 'close', 0): (200, lambda body: close_session(sessions, records, _identifier(body, 'session_id')).to_wire()),
         ('GET', 'lookup', 1): (200, lambda ident: lookup_record(records, ident).to_wire()),
     })

@@ -16,7 +16,16 @@ class AdvanceResult:
                 'beat': self.beat.to_wire() if self.beat is not None else None}
 
 
-def advance_session(sessions, session_id):
+def advance_session(sessions, breaks, session_id):
+    def before(db, state):
+        outcome = breaks.assess(db, state, state.position)
+        if outcome is None:
+            return None
+        status, point = outcome
+        if status == 'paused':
+            return AdvanceResult('paused', point)
+        return AdvanceResult('waiting_for_break_choice', state.position)
+
     def advance(state):
         position = state.position
         track = None
@@ -36,4 +45,4 @@ def advance_session(sessions, session_id):
         played = describe_beat(track, sequence, audio)
         return SessionChange(AdvanceResult('played', sequence, played), append=audio)
 
-    return sessions.apply(session_id, advance)
+    return sessions.apply(session_id, advance, before=before)
